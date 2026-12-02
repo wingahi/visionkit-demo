@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.wgh.visionkit</groupId>
+    <artifactId>visionkit-demo</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <name>visionkit-demo</name>
+    <description>Lightweight local web debug console for the visionkit algorithms</description>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!-- Algorithms are consumed as a Maven artifact; no visionkit source is copied here. -->
+        <dependency>
+            <groupId>com.wgh.visionkit</groupId>
+            <artifactId>visionkit-core</artifactId>
+            <version>0.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.wgh.visionkit</groupId>
+            <artifactId>visionkit-tasks</artifactId>
+            <version>0.1.0</version>
+        </dependency>
+    </dependencies>
+</project>

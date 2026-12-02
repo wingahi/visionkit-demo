@@ -1,0 +1,1490 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>visionkit 调试台</title>
+<style>
+  :root {
+    --bg: #0d0f15;
+    --panel: #161a23;
+    --panel-2: #10131b;
+    --border: #262c3b;
+    --text: #e7eaf1;
+    --muted: #8b93a7;
+    --accent: #4cc9f0;
+    --accent-2: #f72585;
+    --ok: #06d6a0;
+    --warn: #ffb703;
+    --err: #ff5c72;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 20% -10%, #182033 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header { padding: 22px 28px 8px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+  #health { margin-top: 6px; font-size: 12px; color: var(--ok); font-family: var(--mono); }
+  nav.tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    padding: 12px 28px 0; position: sticky; top: 0; z-index: 10;
+    background: linear-gradient(var(--bg) 70%, rgba(13,15,21,0));
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  nav.tabs button {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  nav.tabs button:hover { color: var(--text); background: #1a1f2b; }
+  nav.tabs button.active { color: #06121a; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  main { padding: 18px 28px 70px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .note { color: var(--muted); font-size: 12px; margin: 6px 0 2px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type="number"], input[type="text"], select, textarea {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid #2c3345; border-radius: 8px; padding: 7px 9px;
+    font-family: inherit; font-size: 13px; outline: none;
+  }
+  input[type="number"]:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  textarea { font-family: var(--mono); font-size: 11.5px; resize: vertical; }
+  input[type="checkbox"] { accent-color: var(--accent); }
+  .checkline { display: flex; align-items: center; gap: 8px; margin: 9px 0; font-size: 12.5px; color: var(--text); }
+  .checkline label { margin: 0; color: var(--text); }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button.action {
+    background: #1d2431; color: var(--text); border: 1px solid #303a4f;
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  button.action:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #06121a; border-color: var(--accent); font-weight: 600; }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  canvas { display: block; width: 100%; height: auto; background: #0a0c11; border-radius: 9px; border: 1px solid #202636; }
+  .page-canvas { width: auto; max-width: 100%; max-height: 640px; margin: 0 auto; }
+  .pixel { image-rendering: pixelated; }
+  .metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .metric { background: var(--panel-2); border: 1px solid #242a38; border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .metric b { color: var(--accent); font-family: var(--mono); margin-left: 4px; }
+  .err { display: none; margin-top: 12px; border: 1px solid rgba(255,92,114,.55); background: rgba(255,92,114,.09); border-radius: 9px; padding: 10px 12px; }
+  .err.show { display: block; }
+  .err-head { font-family: var(--mono); font-size: 12px; color: var(--err); font-weight: 600; }
+  .err-msg { margin-top: 4px; font-size: 12.5px; color: #ffd7dd; }
+  .err pre { margin: 8px 0 0; font-size: 11px; color: #ffc2cb; }
+  pre {
+    background: var(--panel-2); border: 1px solid #242a38; border-radius: 8px;
+    padding: 10px; overflow: auto; max-height: 300px; font-size: 11.5px;
+    font-family: var(--mono); color: #c7d0e0; margin: 8px 0 0;
+  }
+  details { margin-top: 14px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; user-select: none; }
+  details[open] summary { color: var(--text); }
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .slider-row span { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 92px; text-align: right; }
+  .eventlog { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-height: 22px; }
+  .pill { font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 999px; border: 1px solid #2f384b; color: #b9c3d6; }
+  .pill.NEW { border-color: #3aa0ff; color: #8fd0ff; }
+  .pill.CONFIRMED { border-color: #06d6a0; color: #7cf0cf; }
+  .pill.LOST { border-color: #ffb703; color: #ffd37a; }
+  .pill.REMOVED { border-color: #ff5c72; color: #ff9aa9; }
+  .pill.REIDENTIFIED { border-color: #b388ff; color: #d3bcff; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .legend-item i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .warnings { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+  .warn { font-size: 12px; color: #ffd37a; font-family: var(--mono); }
+  table.data { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+  table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #242a38; }
+  table.data th { color: var(--muted); font-weight: 600; }
+  table.data td { font-family: var(--mono); color: #cfd8e8; }
+  .empty { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 700px) { .split { grid-template-columns: 1fr; } }
+  .file-row { display: flex; gap: 8px; align-items: center; }
+  .file-row input[type="file"] { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>visionkit 调试台</h1>
+  <p>页面只负责准备输入与可视化；五项能力由本地 Java 服务通过 HTTP 调用 visionkit-core 执行。</p>
+  <div id="health">正在连接服务…</div>
+  <p><a href="/layers" style="color:#39d3a3">打开上层能力调试台（media / 任务 / 事件 / 场景）→</a></p>
+</header>
+
+<nav class="tabs">
+  <button data-tab="mot" class="active">MOT 多目标跟踪</button>
+  <button data-tab="layout">版面几何</button>
+  <button data-tab="foreground">固定机位前景分割</button>
+  <button data-tab="changepoint">时序变化点</button>
+  <button data-tab="rpca">RPCA 缺陷检测</button>
+</nav>
+
+<main>
+  <!-- ============================ MOT ============================ -->
+  <section id="tab-mot" class="tab active">
+    <div class="grid">
+      <div class="card">
+        <h2>MOT 多目标跟踪</h2>
+        <p class="note">输入是逐帧检测框序列。示例场景在页面生成，用于观察关联、确认、丢失与重识别。</p>
+        <label>示例场景</label>
+        <select id="mot-preset">
+          <option value="walk">双向行走</option>
+          <option value="cross">交叉通过</option>
+          <option value="dropout">中途低分漏检</option>
+        </select>
+        <label>maxAge</label><input id="mot-maxAge" type="number" value="30">
+        <label>minHits</label><input id="mot-minHits" type="number" value="3">
+        <label>iouThreshold</label><input id="mot-iou" type="number" step="0.05" value="0.3">
+        <label>lowScoreThreshold</label><input id="mot-low" type="number" step="0.05" value="0.1">
+        <div class="checkline"><input id="mot-bytetrack" type="checkbox" checked><label for="mot-bytetrack">启用 ByteTrack 低分关联</label></div>
+        <div class="checkline"><input id="mot-ocsort" type="checkbox"><label for="mot-ocsort">启用 OC-SORT 方向惩罚</label></div>
+        <label>maxTracks</label><input id="mot-maxtracks" type="number" value="1024">
+        <div class="btnrow">
+          <button id="mot-run" class="action primary">运行</button>
+          <button id="mot-play" class="action">播放</button>
+        </div>
+        <div id="mot-err" class="err"></div>
+        <details><summary>结构化输出</summary><pre id="mot-out">{}</pre></details>
+      </div>
+      <div class="card">
+        <div class="metrics" id="mot-metrics"></div>
+        <canvas id="mot-canvas" width="640" height="360"></canvas>
+        <div class="slider-row">
+          <input id="mot-frame" type="range" min="0" max="0" value="0">
+          <span id="mot-frame-label">frame 0</span>
+        </div>
+        <div id="mot-events" class="eventlog"></div>
+        <div class="legend">
+          <span class="legend-item"><i style="background:#9aa3b5"></i>检测框（虚线）</span>
+          <span class="legend-item"><i style="background:#4cc9f0"></i>跟踪框 / 轨迹</span>
+          <span class="legend-item"><i style="background:#ffb703"></i>低分检测</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================== Layout ========================== -->
+  <section id="tab-layout" class="tab">
+    <div class="grid">
+      <div class="card">
+        <h2>版面几何</h2>
+        <p class="note">输入是文本块、分隔线与图片块的几何信息；输出区域、阅读顺序与表格。可直接编辑下方 JSON。</p>
+        <label>示例页面</label>
+        <select id="layout-preset">
+          <option value="article">双栏论文页</option>
+          <option value="table">含表格页面</option>
+          <option value="simple">单栏简单页</option>
+        </select>
+        <label>minRegionArea</label><input id="layout-minArea" type="number" step="0.5" value="1">
+        <label>xyCutMinGap</label><input id="layout-gap" type="number" step="1" value="8">
+        <label>readingOrderMode</label>
+        <select id="layout-order">
+          <option value="XY_CUT">XY_CUT</option>
+          <option value="DOCSTRUM">DOCSTRUM</option>
+          <option value="VORONOI">VORONOI</option>
+        </select>
+        <div class="checkline"><input id="layout-tables" type="checkbox" checked><label for="layout-tables">detectTables</label></div>
+        <label>maxRegions</label><input id="layout-maxRegions" type="number" value="4096">
+        <label>输入 JSON</label>
+        <textarea id="layout-json" rows="12"></textarea>
+        <div class="btnrow">
+          <button id="layout-run" class="action primary">运行</button>
+          <button id="layout-reset" class="action">重置示例</button>
+        </div>
+        <div id="layout-err" class="err"></div>
+        <details><summary>结构化输出</summary><pre id="layout-out">{}</pre></details>
+      </div>
+      <div class="card">
+        <div class="metrics" id="layout-metrics"></div>
+        <canvas id="layout-canvas" class="page-canvas" width="600" height="800"></canvas>
+        <div id="layout-legend" class="legend"></div>
+        <div id="layout-warnings" class="warnings"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== Foreground ======================== -->
+  <section id="tab-foreground" class="tab">
+    <div class="grid">
+      <div class="card">
+        <h2>固定机位前景分割</h2>
+        <p class="note">MOG2 按帧在线更新背景模型。首帧只做初始化，因此第 0 帧掩码为空。</p>
+        <label>示例序列</label>
+        <select id="fg-preset">
+          <option value="box">移动方块</option>
+          <option value="circle">移动圆</option>
+        </select>
+        <label>上传图片序列（多选，将统一缩放到第一张的尺寸）</label>
+        <div class="file-row"><input id="fg-files" type="file" accept="image/*" multiple></div>
+        <label>history</label><input id="fg-history" type="number" value="500">
+        <label>varThreshold</label><input id="fg-var" type="number" step="1" value="16">
+        <div class="checkline"><input id="fg-shadows" type="checkbox" checked><label for="fg-shadows">detectShadows</label></div>
+        <label>learningRate</label><input id="fg-rate" type="number" step="0.01" value="0.05">
+        <label>minBlobArea</label><input id="fg-minblob" type="number" value="20">
+        <label>maxBlobArea（0 表示不限制）</label><input id="fg-maxblob" type="number" value="0">
+        <div class="checkline"><input id="fg-grabcut" type="checkbox"><label for="fg-grabcut">useGrabCutRefinement（颜色模型细化）</label></div>
+        <div class="btnrow"><button id="fg-run" class="action primary">运行</button></div>
+        <div id="fg-err" class="err"></div>
+        <details><summary>结构化输出</summary><pre id="fg-out">{}</pre></details>
+      </div>
+      <div class="card">
+        <div class="metrics" id="fg-metrics"></div>
+        <canvas id="fg-canvas" class="pixel" width="240" height="160"></canvas>
+        <div class="slider-row">
+          <input id="fg-frame" type="range" min="0" max="0" value="0">
+          <span id="fg-frame-label">frame 0</span>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><i style="background:#ff4646"></i>前景掩码</span>
+          <span class="legend-item"><i style="background:#ffd166"></i>blob 外框</span>
+        </div>
+        <div id="fg-note" class="note"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== Change point ====================== -->
+  <section id="tab-changepoint" class="tab">
+    <div class="grid">
+      <div class="card">
+        <h2>时序变化点</h2>
+        <p class="note">输入是 T×D 特征序列（页面示例使用 1 维）。文本框非空时覆盖内置示例。</p>
+        <label>示例序列</label>
+        <select id="cp-preset">
+          <option value="steps">两次阶跃</option>
+          <option value="three">三次阶跃</option>
+          <option value="subtle">微弱变化</option>
+        </select>
+        <label>penalty</label><input id="cp-penalty" type="number" step="0.5" value="20">
+        <label>minSegmentLength</label><input id="cp-minseg" type="number" value="2">
+        <label>costModel</label>
+        <select id="cp-cost">
+          <option value="L2">L2</option>
+          <option value="L1">L1</option>
+          <option value="RBF">RBF</option>
+        </select>
+        <label>maxChangePoints</label><input id="cp-maxcp" type="number" value="100">
+        <label>覆盖数据（每行一个数值，或逗号分隔）</label>
+        <textarea id="cp-override" rows="6" placeholder="可选：粘贴一维数值序列"></textarea>
+        <div class="btnrow">
+          <button id="cp-run" class="action primary">运行</button>
+          <button id="cp-clear" class="action">清空覆盖</button>
+        </div>
+        <div id="cp-err" class="err"></div>
+        <details><summary>结构化输出</summary><pre id="cp-out">{}</pre></details>
+      </div>
+      <div class="card">
+        <div class="metrics" id="cp-metrics"></div>
+        <canvas id="cp-canvas" width="680" height="320"></canvas>
+        <div id="cp-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ RPCA ========================== -->
+  <section id="tab-rpca" class="tab">
+    <div class="grid">
+      <div class="card">
+        <h2>RPCA 缺陷检测</h2>
+        <p class="note">单张灰度图按 tile 做主成分追踪，稀疏分量超过阈值的像素构成缺陷掩码。</p>
+        <label>示例图像</label>
+        <select id="rpca-preset">
+          <option value="scratch">划痕缺陷</option>
+          <option value="blob">污点缺陷</option>
+          <option value="clean">干净背景</option>
+        </select>
+        <label>上传图片（会缩放到最长边 200）</label>
+        <div class="file-row"><input id="rpca-file" type="file" accept="image/*"></div>
+        <label>tileSize</label><input id="rpca-tile" type="number" value="32">
+        <label>lambda（-1 表示自动）</label><input id="rpca-lambda" type="number" step="0.05" value="-1">
+        <label>maxIterations</label><input id="rpca-iters" type="number" value="60">
+        <label>tolerance</label><input id="rpca-tol" type="number" step="1e-6" value="0.000001">
+        <label>threshold</label><input id="rpca-threshold" type="number" step="1" value="20">
+        <label>minDefectArea</label><input id="rpca-minarea" type="number" value="8">
+        <label>linearAlgebra</label>
+        <select id="rpca-backend">
+          <option value="PURE_JAVA">PURE_JAVA</option>
+          <option value="EJML">EJML（未安装时用于观察错误码）</option>
+        </select>
+        <div class="btnrow"><button id="rpca-run" class="action primary">运行</button></div>
+        <div id="rpca-err" class="err"></div>
+        <details><summary>结构化输出</summary><pre id="rpca-out">{}</pre></details>
+      </div>
+      <div class="card">
+        <div class="metrics" id="rpca-metrics"></div>
+        <canvas id="rpca-canvas" class="pixel" width="160" height="120"></canvas>
+        <div class="legend">
+          <span class="legend-item"><i style="background:#ff3e3e"></i>稀疏缺陷掩码</span>
+          <span class="legend-item"><i style="background:#ffd166"></i>缺陷 blob</span>
+          <span class="legend-item"><i style="background:#ffffff40"></i>tile 边界</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------ helpers
+  const $ = (id) => document.getElementById(id);
+  const num = (id) => Number($(id).value);
+  const check = (id) => $(id).checked;
+  const canvasOf = (id) => $(id);
+
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function decodeMask(base64) {
+    const binary = atob(base64);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  }
+
+  function maskBit(bytes, index) {
+    return (bytes[index >> 3] >> (index & 7)) & 1;
+  }
+
+  async function postJSON(url, payload) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      data = { ok: false, code: 'BAD_RESPONSE', message: text.slice(0, 500), context: {}, retryable: false };
+    }
+    data.httpStatus = response.status;
+    return data;
+  }
+
+  function setOut(id, data) {
+    $(id).textContent = JSON.stringify(data, (key, value) => {
+      if (typeof value === 'string' && value.length > 120) {
+        return '«base64 ' + value.length + ' chars»';
+      }
+      return value;
+    }, 2);
+  }
+
+  function showError(id, data) {
+    const box = $(id);
+    if (!data || data.ok !== false) {
+      box.className = 'err';
+      box.innerHTML = '';
+      return;
+    }
+    box.className = 'err show';
+    box.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'err-head';
+    head.textContent = 'HTTP ' + (data.httpStatus || 0) + ' · ' + (data.code || 'ERROR')
+      + (data.retryable ? ' · 可重试' : '');
+    const msg = document.createElement('div');
+    msg.className = 'err-msg';
+    msg.textContent = data.message || '(无消息)';
+    box.append(head, msg);
+    const context = data.context || {};
+    if (Object.keys(context).length) {
+      const pre = document.createElement('pre');
+      pre.textContent = JSON.stringify(context, null, 2);
+      box.append(pre);
+    }
+  }
+
+  function metrics(id, items) {
+    $(id).innerHTML = items.map(([key, value]) =>
+      '<div class="metric">' + esc(key) + '<b>' + esc(value) + '</b></div>').join('');
+  }
+
+  function drawGray(ctx, gray, width, height) {
+    const image = ctx.createImageData(width, height);
+    const data = image.data;
+    for (let i = 0; i < width * height; i++) {
+      const v = gray[i];
+      const o = i * 4;
+      data[o] = v;
+      data[o + 1] = v;
+      data[o + 2] = v;
+      data[o + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  function overlayMask(ctx, bytes, width, height, rgb, alpha) {
+    const image = ctx.getImageData(0, 0, width, height);
+    const data = image.data;
+    for (let i = 0; i < width * height; i++) {
+      if (!maskBit(bytes, i)) continue;
+      const o = i * 4;
+      data[o] = Math.round(data[o] * (1 - alpha) + rgb[0] * alpha);
+      data[o + 1] = Math.round(data[o + 1] * (1 - alpha) + rgb[1] * alpha);
+      data[o + 2] = Math.round(data[o + 2] * (1 - alpha) + rgb[2] * alpha);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  function strokeRect(ctx, rect, color, width, dash) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width || 2;
+    if (dash) ctx.setLineDash(dash);
+    ctx.strokeRect(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1);
+    ctx.restore();
+  }
+
+  async function bitmapToFrame(bitmap, width, height) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+    const gray = new Uint8Array(width * height);
+    for (let i = 0; i < gray.length; i++) {
+      const o = i * 4;
+      gray[i] = Math.round(0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2]);
+    }
+    return { width, height, format: 'GRAY8', gray, data: bytesToBase64(gray) };
+  }
+
+  async function fileToGray(file, maxSide) {
+    const bitmap = await createImageBitmap(file);
+    let width = bitmap.width;
+    let height = bitmap.height;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+    return bitmapToFrame(bitmap, width, height);
+  }
+
+  async function filesToFrames(files, maxSide) {
+    const bitmaps = [];
+    for (const file of files) bitmaps.push(await createImageBitmap(file));
+    if (!bitmaps.length) return [];
+    let width = bitmaps[0].width;
+    let height = bitmaps[0].height;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+    const frames = [];
+    for (const bitmap of bitmaps) frames.push(await bitmapToFrame(bitmap, width, height));
+    return frames;
+  }
+
+  // ------------------------------------------------------------ tabs
+  const tabButtons = Array.from(document.querySelectorAll('nav.tabs button'));
+  tabButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      tabButtons.forEach((b) => b.classList.toggle('active', b === button));
+      document.querySelectorAll('.tab').forEach((section) => {
+        section.classList.toggle('active', section.id === 'tab-' + button.dataset.tab);
+      });
+    });
+  });
+
+  // ============================================================= MOT
+  const MOT_COLORS = ['#4cc9f0', '#f72585', '#ffd166', '#06d6a0', '#b388ff', '#ff8f3f', '#7bd389', '#ff5d8f'];
+  const motColor = (id) => MOT_COLORS[(id - 1 + MOT_COLORS.length) % MOT_COLORS.length];
+
+  let motScene = null;
+  let motResult = null;
+  let motFrame = 0;
+  let motTimer = null;
+
+  function buildMotScene(kind) {
+    const width = 640;
+    const height = 360;
+    const frames = [];
+    const count = 24;
+    const box = (cx, cy, w, h, score, classId) => ({
+      x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2,
+      score, classId: classId === undefined ? 0 : classId
+    });
+    for (let f = 0; f < count; f++) {
+      const t = f / (count - 1);
+      const detections = [];
+      if (kind === 'walk') {
+        detections.push(box(90 + t * 460, 150, 56, 118, 0.92));
+        detections.push(box(550 - t * 460, 240, 56, 118, 0.88));
+        if (f % 7 === 3) detections.push(box(292, 56, 56, 118, 0.33));
+      } else if (kind === 'cross') {
+        detections.push(box(80 + t * 480, 130, 56, 118, 0.93));
+        detections.push(box(320, 58 + t * 244, 56, 118, 0.9));
+      } else {
+        const scoreA = (f >= 10 && f <= 13) ? 0.34 : 0.92;
+        detections.push(box(90 + t * 460, 150, 56, 118, scoreA));
+        detections.push(box(550 - t * 460, 240, 56, 118, 0.88));
+      }
+      frames.push({ frameId: f, timestampNanos: f * 33333333, detections });
+    }
+    return { width, height, frames };
+  }
+
+  function renderMot() {
+    const canvas = canvasOf('mot-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0c11';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#151a24';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y <= H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    if (!motScene || !motScene.frames.length) return;
+    const f = Math.min(motFrame, motScene.frames.length - 1);
+    const frame = motScene.frames[f];
+    const resultFrame = motResult ? motResult.frames[Math.min(f, motResult.frames.length - 1)] : null;
+
+    if (motResult) {
+      const trails = new Map();
+      for (let i = 0; i <= f; i++) {
+        const rf = motResult.frames[i];
+        if (!rf) continue;
+        for (const track of rf.tracks) {
+          const cx = (track.bbox.x1 + track.bbox.x2) / 2;
+          const cy = (track.bbox.y1 + track.bbox.y2) / 2;
+          if (!trails.has(track.trackId)) trails.set(track.trackId, []);
+          trails.get(track.trackId).push([cx, cy]);
+        }
+      }
+      for (const [id, points] of trails) {
+        if (points.length < 2) continue;
+        ctx.strokeStyle = motColor(id);
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        points.forEach(([x, y], index) => {
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    for (const det of frame.detections) {
+      ctx.strokeStyle = det.score >= 0.5 ? 'rgba(240,244,252,.55)' : 'rgba(255,183,3,.8)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(det.x1, det.y1, det.x2 - det.x1, det.y2 - det.y1);
+      ctx.setLineDash([]);
+    }
+
+    if (resultFrame) {
+      for (const track of resultFrame.tracks) {
+        const color = motColor(track.trackId);
+        const b = track.bbox;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash(track.state === 'TENTATIVE' ? [6, 4] : []);
+        ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
+        ctx.setLineDash([]);
+        const label = '#' + track.trackId + ' ' + track.state + ' h' + track.hits;
+        ctx.font = '12px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+        const tw = ctx.measureText(label).width + 10;
+        const ly = Math.max(0, b.y1 - 18);
+        ctx.fillStyle = color;
+        ctx.fillRect(b.x1, ly, tw, 16);
+        ctx.fillStyle = '#06121a';
+        ctx.fillText(label, b.x1 + 5, ly + 12);
+      }
+      ctx.fillStyle = '#8b93a7';
+      ctx.font = '12px monospace';
+      ctx.fillText('frame ' + resultFrame.frameId + ' · ' + resultFrame.tracks.length + ' tracks', 10, 18);
+      const events = resultFrame.events;
+      $('mot-events').innerHTML = events.length
+        ? events.map((e) => '<span class="pill ' + e.type + '">' + e.type + ' #' + e.trackId + '</span>').join('')
+        : '<span class="note">本帧无事件</span>';
+    } else {
+      $('mot-events').innerHTML = '';
+    }
+    $('mot-frame').max = String(motScene.frames.length - 1);
+    $('mot-frame').value = String(f);
+    $('mot-frame-label').textContent = 'frame ' + frame.frameId;
+  }
+
+  $('mot-preset').addEventListener('change', () => {
+    motScene = buildMotScene($('mot-preset').value);
+    motResult = null;
+    motFrame = 0;
+    showError('mot-err', null);
+    renderMot();
+  });
+  $('mot-frame').addEventListener('input', (event) => {
+    motFrame = Number(event.target.value);
+    renderMot();
+  });
+  $('mot-play').addEventListener('click', () => {
+    if (motTimer) {
+      clearInterval(motTimer);
+      motTimer = null;
+      $('mot-play').textContent = '播放';
+      return;
+    }
+    $('mot-play').textContent = '暂停';
+    motTimer = setInterval(() => {
+      if (!motResult) return;
+      motFrame = (motFrame + 1) % motResult.frames.length;
+      renderMot();
+    }, 380);
+  });
+  $('mot-run').addEventListener('click', async () => {
+    const button = $('mot-run');
+    button.disabled = true;
+    button.textContent = '运行中…';
+    try {
+      motScene = buildMotScene($('mot-preset').value);
+      const data = await postJSON('/api/mot', {
+        frames: motScene.frames,
+        params: {
+          maxAge: num('mot-maxAge'),
+          minHits: num('mot-minHits'),
+          iouThreshold: num('mot-iou'),
+          lowScoreThreshold: num('mot-low'),
+          useByteTrack: check('mot-bytetrack'),
+          useOcSort: check('mot-ocsort'),
+          maxTracks: num('mot-maxtracks')
+        }
+      });
+      setOut('mot-out', data);
+      if (!data.ok) {
+        motResult = null;
+        showError('mot-err', data);
+        metrics('mot-metrics', [['状态', '失败'], ['错误码', data.code]]);
+        renderMot();
+        return;
+      }
+      showError('mot-err', null);
+      motResult = data.result;
+      motFrame = 0;
+      let confirmed = 0;
+      for (const frame of motResult.frames) {
+        for (const track of frame.tracks) if (track.state === 'CONFIRMED') confirmed++;
+      }
+      metrics('mot-metrics', [
+        ['轨迹总数', motResult.trackCount],
+        ['丢弃检测', motResult.droppedDetections],
+        ['帧数', motResult.frames.length],
+        ['确认态(累计)', confirmed]
+      ]);
+      renderMot();
+    } catch (error) {
+      showError('mot-err', { ok: false, code: 'CLIENT', message: String(error), context: {}, retryable: false });
+    } finally {
+      button.disabled = false;
+      button.textContent = '运行';
+    }
+  });
+
+  // ========================================================== Layout
+  let layoutInputState = null;
+  let layoutResult = null;
+
+  function buildLayoutPreset(kind) {
+    const page = { width: 600, height: 800 };
+    const textBlocks = [];
+    const rules = [];
+    const imageBlocks = [];
+    const tb = (text, x1, y1, x2, y2, fontSize, confidence) => ({
+      text, x1, y1, x2, y2,
+      fontSize: fontSize === undefined ? 12 : fontSize,
+      confidence: confidence === undefined ? 0.92 : confidence
+    });
+
+    textBlocks.push(tb('VISIONKIT · 技术报告', 40, 22, 300, 36, 9, 0.8));
+    textBlocks.push(tb('第 1 页 / 共 1 页', 40, 772, 200, 786, 9, 0.8));
+
+    if (kind === 'table') {
+      textBlocks.push(tb('检测结果汇总表', 40, 40, 560, 78, 24, 0.96));
+      textBlocks.push(tb('由文本块与分隔线推断表格结构', 40, 90, 560, 108, 11, 0.9));
+      const x0 = 40, y0 = 140, cw = 130, rh = 44, rows = 6, cols = 4;
+      for (let r = 0; r <= rows; r++) rules.push({ x1: x0, y1: y0 + r * rh, x2: x0 + cols * cw, y2: y0 + r * rh, thickness: 1 });
+      for (let c = 0; c <= cols; c++) rules.push({ x1: x0 + c * cw, y1: y0, x2: x0 + c * cw, y2: y0 + rows * rh, thickness: 1 });
+      const rowsData = [
+        ['能力', '输入', '输出', '状态'],
+        ['MOT', '检测序列', '轨迹/事件', '已实现'],
+        ['版面几何', '文本块', '区域/顺序', '已实现'],
+        ['前景分割', '图片序列', '掩码/blob', '已实现'],
+        ['变化点', '特征序列', '变化点', '已实现'],
+        ['RPCA', '灰度图', '缺陷掩码', '已实现']
+      ];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          textBlocks.push(tb(rowsData[r + 1][c], x0 + c * cw + 8, y0 + r * rh + 14, x0 + c * cw + cw - 8, y0 + r * rh + 34, 10, 0.9));
+        }
+      }
+    } else if (kind === 'simple') {
+      textBlocks.push(tb('单栏页面布局验证', 40, 50, 560, 90, 26, 0.96));
+      const paragraphs = [
+        '文本块按几何位置聚合为区域，并推断标题、正文、页眉与页脚。',
+        '阅读顺序由递归 XY 切分得到，也可切换 DOCSTRUM 或 VORONOI。',
+        '表格优先从分隔线恢复行列，没有分隔线时退回对齐文本块启发式。',
+        '图片块作为 FIGURE 区域参与版图，但不参与文字分组。',
+        '所有区域与阅读顺序都是不可变快照，可直接序列化。'
+      ];
+      let y = 130;
+      for (const paragraph of paragraphs) {
+        textBlocks.push(tb(paragraph, 40, y, 560, y + 44, 12, 0.9));
+        y += 66;
+      }
+      imageBlocks.push({ x1: 40, y1: y + 8, x2: 560, y2: y + 150 });
+    } else {
+      textBlocks.push(tb('轻量级 Java 视觉算法组件库设计', 40, 48, 560, 88, 26, 0.97));
+      textBlocks.push(tb('MOT · 版面几何 · 前景分割 · 变化点 · RPCA', 40, 96, 560, 112, 11, 0.92));
+      const left = [
+        '纯 Java 后端无需本地动态库。',
+        '可选 AWT/OpenCV/EJML 适配由 SPI 装配。',
+        '失败通过 VisionException 与错误码暴露。',
+        '状态机与并发语义在接口层有明确约束。',
+        '结果对象均为不可变快照，可安全传递。',
+        '资源上限在输入校验阶段显式检查。'
+      ];
+      const right = [
+        'MOT 采用卡尔曼预测与匈牙利关联。',
+        'ByteTrack 低分关联与 OC-SORT 方向惩罚可选。',
+        '前景分割使用逐像素高斯混合背景模型。',
+        '变化点使用 PELT 精确分割并回溯边界。',
+        'RPCA 在 tile 上执行非精确 ALM 主成分追踪。',
+        '版面几何使用递归 XY 切分与列近似排序。'
+      ];
+      let y = 130;
+      for (const paragraph of left) {
+        textBlocks.push(tb(paragraph, 40, y, 285, y + 30, 11, 0.9));
+        y += 48;
+      }
+      y = 130;
+      for (const paragraph of right) {
+        textBlocks.push(tb(paragraph, 315, y, 560, y + 30, 11, 0.9));
+        y += 48;
+      }
+      imageBlocks.push({ x1: 40, y1: 600, x2: 285, y2: 745 });
+      const x0 = 315, y0 = 560, cw = 82, rh = 40, rows = 3, cols = 3;
+      for (let r = 0; r <= rows; r++) rules.push({ x1: x0, y1: y0 + r * rh, x2: x0 + cols * cw, y2: y0 + r * rh, thickness: 1 });
+      for (let c = 0; c <= cols; c++) rules.push({ x1: x0 + c * cw, y1: y0, x2: x0 + c * cw, y2: y0 + rows * rh, thickness: 1 });
+      const cells = [
+        ['能力', '输入', '状态'],
+        ['MOT', '检测序列', '已实现'],
+        ['版面', '文本块', '已实现'],
+        ['RPCA', '灰度图', '已实现']
+      ];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          textBlocks.push(tb(cells[r][c], x0 + c * cw + 6, y0 + r * rh + 12, x0 + c * cw + cw - 6, y0 + r * rh + 32, 9, 0.9));
+        }
+      }
+    }
+    return { page, textBlocks, rules, imageBlocks };
+  }
+
+  const LAYOUT_COLORS = {
+    TITLE: '#c026d3', PARAGRAPH: '#2563eb', TABLE: '#059669',
+    FIGURE: '#d97706', HEADER: '#64748b', FOOTER: '#64748b', UNKNOWN: '#6b7280'
+  };
+
+  function renderLayout() {
+    const input = layoutInputState;
+    const canvas = canvasOf('layout-canvas');
+    const ctx = canvas.getContext('2d');
+    if (!input) return;
+    const page = input.page;
+    canvas.width = page.width;
+    canvas.height = page.height;
+    ctx.fillStyle = '#f6f4ee';
+    ctx.fillRect(0, 0, page.width, page.height);
+
+    ctx.font = '10px sans-serif';
+    for (const block of (input.textBlocks || [])) {
+      ctx.fillStyle = 'rgba(60,80,110,0.07)';
+      ctx.fillRect(block.x1, block.y1, block.x2 - block.x1, block.y2 - block.y1);
+      ctx.fillStyle = 'rgba(30,42,64,0.6)';
+      const text = block.text.length > 20 ? block.text.slice(0, 20) + '…' : block.text;
+      ctx.fillText(text, block.x1 + 2, block.y2 - 3);
+    }
+
+    for (const rect of (input.imageBlocks || [])) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(217,119,6,0.45)';
+      ctx.lineWidth = 1;
+      for (let i = -page.height; i < page.width; i += 12) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + page.height, page.height);
+        ctx.stroke();
+      }
+      ctx.restore();
+      strokeRect(ctx, rect, 'rgba(217,119,6,0.8)', 1);
+    }
+
+    for (const rule of (input.rules || [])) {
+      ctx.strokeStyle = 'rgba(37,99,235,0.7)';
+      ctx.lineWidth = rule.thickness || 1;
+      ctx.beginPath();
+      ctx.moveTo(rule.x1, rule.y1);
+      ctx.lineTo(rule.x2, rule.y2);
+      ctx.stroke();
+    }
+
+    if (layoutResult && layoutResult.pages.length) {
+      const layout = layoutResult.pages[0];
+      const order = layout.readingOrder;
+      const orderIndex = new Map(order.map((id, index) => [id, index + 1]));
+      for (const region of layout.regions) {
+        const color = LAYOUT_COLORS[region.type] || LAYOUT_COLORS.UNKNOWN;
+        strokeRect(ctx, region.bbox, color, 2.2);
+        const label = region.type + '#' + region.regionId;
+        ctx.font = 'bold 10px monospace';
+        const tw = ctx.measureText(label).width + 8;
+        ctx.fillStyle = color;
+        ctx.fillRect(region.bbox.x1, Math.max(0, region.bbox.y1 - 15), tw, 14);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, region.bbox.x1 + 4, Math.max(10, region.bbox.y1 - 4));
+        const n = orderIndex.get(region.regionId);
+        if (n) {
+          ctx.beginPath();
+          ctx.arc(region.bbox.x1 + 11, region.bbox.y1 + 13, 9, 0, Math.PI * 2);
+          ctx.fillStyle = '#111827';
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(n), region.bbox.x1 + 11, region.bbox.y1 + 13);
+          ctx.textAlign = 'start';
+          ctx.textBaseline = 'alphabetic';
+        }
+      }
+      for (const table of layout.tables) {
+        for (const cell of table.cells) {
+          strokeRect(ctx, cell.bbox, 'rgba(5,150,105,0.9)', 1);
+        }
+      }
+    }
+
+    $('layout-legend').innerHTML = Object.entries(LAYOUT_COLORS)
+      .map(([type, color]) => '<span class="legend-item"><i style="background:' + color + '"></i>' + type + '</span>')
+      .join('');
+  }
+
+  function resetLayoutPreset() {
+    const preset = buildLayoutPreset($('layout-preset').value);
+    layoutInputState = preset;
+    layoutResult = null;
+    $('layout-json').value = JSON.stringify(preset, null, 2);
+    $('layout-warnings').innerHTML = '';
+    metrics('layout-metrics', []);
+    renderLayout();
+  }
+
+  $('layout-preset').addEventListener('change', resetLayoutPreset);
+  $('layout-reset').addEventListener('click', resetLayoutPreset);
+  $('layout-run').addEventListener('click', async () => {
+    const button = $('layout-run');
+    button.disabled = true;
+    button.textContent = '运行中…';
+    try {
+      const input = JSON.parse($('layout-json').value);
+      layoutInputState = input;
+      const data = await postJSON('/api/layout', {
+        page: input.page,
+        textBlocks: input.textBlocks,
+        rules: input.rules,
+        imageBlocks: input.imageBlocks,
+        params: {
+          minRegionArea: num('layout-minArea'),
+          xyCutMinGap: num('layout-gap'),
+          readingOrderMode: $('layout-order').value,
+          detectTables: check('layout-tables'),
+          maxRegions: num('layout-maxRegions')
+        }
+      });
+      setOut('layout-out', data);
+      if (!data.ok) {
+        layoutResult = null;
+        showError('layout-err', data);
+        metrics('layout-metrics', [['状态', '失败'], ['错误码', data.code]]);
+        $('layout-warnings').innerHTML = '';
+        renderLayout();
+        return;
+      }
+      showError('layout-err', null);
+      layoutResult = data.result;
+      const layout = data.result.pages[0];
+      metrics('layout-metrics', [
+        ['区域', layout.regions.length],
+        ['表格', layout.tables.length],
+        ['警告', data.result.warnings.length],
+        ['阅读顺序', layout.readingOrder.join(' → ')]
+      ]);
+      $('layout-warnings').innerHTML = data.result.warnings.length
+        ? data.result.warnings.map((w) => '<div class="warn">' + esc(w.code) + ': ' + esc(w.message) + '</div>').join('')
+        : '<div class="note">无警告</div>';
+      renderLayout();
+    } catch (error) {
+      showError('layout-err', { ok: false, code: 'CLIENT', message: String(error), context: {}, retryable: false });
+    } finally {
+      button.disabled = false;
+      button.textContent = '运行';
+    }
+  });
+
+  // ====================================================== Foreground
+  let fgFrames = [];
+  let fgResult = null;
+  let fgIndex = 0;
+
+  function buildForegroundFrames(kind) {
+    const width = 240;
+    const height = 160;
+    const count = 14;
+    const frames = [];
+    for (let f = 0; f < count; f++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const gradient = ctx.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, '#33404f');
+      gradient.addColorStop(1, '#7d8b9a');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(26,34,44,0.55)';
+      for (let i = 0; i < 14; i++) {
+        ctx.fillRect((i * 47) % width, (i * 31) % height, 12, 8);
+      }
+      if (f >= 4) {
+        const t = (f - 4) / (count - 5);
+        ctx.fillStyle = '#ffd166';
+        if (kind === 'box') {
+          ctx.fillRect(20 + t * 150, 55, 44, 58);
+        } else {
+          ctx.beginPath();
+          ctx.arc(34 + t * 160, 84, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const rgba = ctx.getImageData(0, 0, width, height).data;
+      const gray = new Uint8Array(width * height);
+      for (let i = 0; i < gray.length; i++) {
+        const o = i * 4;
+        gray[i] = Math.round(0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2]);
+      }
+      frames.push({ width, height, format: 'GRAY8', gray, data: bytesToBase64(gray) });
+    }
+    return frames;
+  }
+
+  function renderForeground() {
+    const canvas = canvasOf('fg-canvas');
+    const ctx = canvas.getContext('2d');
+    if (!fgFrames.length) return;
+    const index = Math.min(fgIndex, fgFrames.length - 1);
+    const frame = fgFrames[index];
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+    drawGray(ctx, frame.gray, frame.width, frame.height);
+    if (fgResult && fgResult.masks[index]) {
+      overlayMask(ctx, decodeMask(fgResult.masks[index]), frame.width, frame.height, [255, 64, 64], 0.55);
+      const blobs = fgResult.blobs[index] || [];
+      for (const blob of blobs) {
+        strokeRect(ctx, blob.bbox, '#ffd166', 2);
+        ctx.fillStyle = '#ffd166';
+        ctx.font = '10px monospace';
+        ctx.fillText(String(blob.area), blob.bbox.x1 + 2, Math.max(10, blob.bbox.y1 - 3));
+      }
+      const score = fgResult.scores[index];
+      metrics('fg-metrics', [
+        ['帧', index + '/' + (fgFrames.length - 1)],
+        ['前景占比', (score * 100).toFixed(2) + '%'],
+        ['blob', blobs.length],
+        ['后端', fgResult.backend ? fgResult.backend.name : 'pure-java']
+      ]);
+    } else {
+      metrics('fg-metrics', [['帧', index + '/' + (fgFrames.length - 1)], ['状态', '未运行']]);
+    }
+    $('fg-frame').max = String(fgFrames.length - 1);
+    $('fg-frame').value = String(index);
+    $('fg-frame-label').textContent = 'frame ' + index;
+    $('fg-note').textContent = index === 0 && fgResult
+      ? '第 0 帧只初始化背景模型，掩码为空属于预期行为。'
+      : '';
+  }
+
+  $('fg-preset').addEventListener('change', () => {
+    fgFrames = buildForegroundFrames($('fg-preset').value);
+    fgResult = null;
+    fgIndex = 0;
+    showError('fg-err', null);
+    renderForeground();
+  });
+  $('fg-frame').addEventListener('input', (event) => {
+    fgIndex = Number(event.target.value);
+    renderForeground();
+  });
+  $('fg-files').addEventListener('change', async (event) => {
+    try {
+      const frames = await filesToFrames(Array.from(event.target.files), 240);
+      if (!frames.length) return;
+      fgFrames = frames;
+      fgResult = null;
+      fgIndex = 0;
+      showError('fg-err', null);
+      renderForeground();
+    } catch (error) {
+      showError('fg-err', { ok: false, code: 'CLIENT', message: '图片序列读取失败: ' + error, context: {}, retryable: false });
+    }
+  });
+  $('fg-run').addEventListener('click', async () => {
+    const button = $('fg-run');
+    button.disabled = true;
+    button.textContent = '运行中…';
+    try {
+      if (!fgFrames.length) throw new Error('没有输入帧');
+      const data = await postJSON('/api/foreground', {
+        frames: fgFrames.map((frame) => ({
+          width: frame.width, height: frame.height, format: 'GRAY8', data: frame.data
+        })),
+        params: {
+          history: num('fg-history'),
+          varThreshold: num('fg-var'),
+          detectShadows: check('fg-shadows'),
+          learningRate: num('fg-rate'),
+          minBlobArea: num('fg-minblob'),
+          maxBlobArea: num('fg-maxblob'),
+          useGrabCutRefinement: check('fg-grabcut')
+        }
+      });
+      setOut('fg-out', data);
+      if (!data.ok) {
+        fgResult = null;
+        showError('fg-err', data);
+        metrics('fg-metrics', [['状态', '失败'], ['错误码', data.code]]);
+        renderForeground();
+        return;
+      }
+      showError('fg-err', null);
+      fgResult = data.result;
+      fgIndex = fgFrames.length - 1;
+      renderForeground();
+      $('fg-note').textContent = data.result.note || '';
+    } catch (error) {
+      showError('fg-err', { ok: false, code: 'CLIENT', message: String(error), context: {}, retryable: false });
+    } finally {
+      button.disabled = false;
+      button.textContent = '运行';
+    }
+  });
+
+  // ===================================================== Change point
+  let cpSeries = [];
+  let cpResult = null;
+
+  function buildSeries(kind) {
+    let seed = 12345;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const values = [];
+    if (kind === 'steps') {
+      for (let i = 0; i < 150; i++) {
+        const base = i < 60 ? 10 : i < 100 ? 55 : 22;
+        values.push([base + (random() - 0.5) * 4 + Math.sin(i * 0.4) * 1.2]);
+      }
+    } else if (kind === 'three') {
+      for (let i = 0; i < 160; i++) {
+        const base = i < 40 ? 8 : i < 90 ? 32 : i < 130 ? 14 : 46;
+        values.push([base + (random() - 0.5) * 4]);
+      }
+    } else {
+      for (let i = 0; i < 150; i++) {
+        const base = i < 50 ? 20 : i < 100 ? 27 : 22;
+        values.push([base + (random() - 0.5) * 2.4]);
+      }
+    }
+    return values;
+  }
+
+  function renderChangeChart() {
+    const canvas = canvasOf('cp-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0c11';
+    ctx.fillRect(0, 0, W, H);
+    if (!cpSeries.length) return;
+    const values = cpSeries.map((row) => row[0]);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of values) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    if (!isFinite(min) || !isFinite(max)) return;
+    if (max - min < 1e-9) { max = min + 1; }
+    const padL = 52, padR = 18, padT = 26, padB = 34;
+    const xFor = (index) => padL + (index / Math.max(1, values.length - 1)) * (W - padL - padR);
+    const yFor = (value) => padT + (1 - (value - min) / (max - min)) * (H - padT - padB);
+
+    const segments = cpResult && cpResult.segments.length
+      ? cpResult.segments
+      : [{ startIndex: 0, endIndex: values.length, score: 1 }];
+    segments.forEach((segment, index) => {
+      const xa = xFor(segment.startIndex);
+      const xb = xFor(Math.min(segment.endIndex, values.length - 1));
+      ctx.fillStyle = index % 2 ? 'rgba(76,201,240,0.05)' : 'rgba(247,37,133,0.05)';
+      ctx.fillRect(xa, padT, xb - xa, H - padT - padB);
+    });
+
+    ctx.strokeStyle = '#202636';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (i / 4) * (H - padT - padB);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      const value = max - (i / 4) * (max - min);
+      ctx.fillStyle = '#7f889c';
+      ctx.font = '10px monospace';
+      ctx.fillText(value.toFixed(1), 8, y + 3);
+    }
+
+    ctx.strokeStyle = '#4cc9f0';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    values.forEach((value, index) => {
+      const x = xFor(index);
+      const y = yFor(value);
+      if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    if (cpResult) {
+      for (const point of cpResult.changePoints) {
+        const x = xFor(point.index);
+        ctx.strokeStyle = 'rgba(255,92,114,0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, H - padB);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ff5c72';
+        ctx.font = '10px monospace';
+        ctx.fillText('#' + point.index, Math.min(x + 3, W - 46), padT + 12);
+      }
+    }
+
+    ctx.fillStyle = '#8b93a7';
+    ctx.font = '10px monospace';
+    ctx.fillText('index 0', padL, H - 12);
+    ctx.fillText('index ' + (values.length - 1), W - padR - 60, H - 12);
+
+    const table = $('cp-table');
+    if (cpResult) {
+      if (!cpResult.changePoints.length) {
+        table.innerHTML = '<div class="empty">未检测到变化点，可尝试降低 penalty 或减小 minSegmentLength。</div>';
+      } else {
+        table.innerHTML = '<table class="data"><thead><tr><th>#</th><th>index</th><th>timestamp</th><th>score</th></tr></thead><tbody>'
+          + cpResult.changePoints.map((point) =>
+            '<tr><td>' + point.index + '</td><td>' + point.index + '</td><td>' + point.timestamp + '</td><td>' + point.score.toFixed(3) + '</td></tr>'
+          ).join('')
+          + '</tbody></table>';
+      }
+      metrics('cp-metrics', [
+        ['长度', cpSeries.length],
+        ['变化点', cpResult.changePoints.length],
+        ['分段', cpResult.segments.length]
+      ]);
+    }
+  }
+
+  $('cp-preset').addEventListener('change', () => {
+    cpSeries = buildSeries($('cp-preset').value);
+    cpResult = null;
+    $('cp-override').value = '';
+    showError('cp-err', null);
+    $('cp-table').innerHTML = '';
+    metrics('cp-metrics', [['长度', cpSeries.length], ['变化点', '—'], ['分段', '—']]);
+    renderChangeChart();
+  });
+  $('cp-clear').addEventListener('click', () => {
+    $('cp-override').value = '';
+  });
+  $('cp-run').addEventListener('click', async () => {
+    const button = $('cp-run');
+    button.disabled = true;
+    button.textContent = '运行中…';
+    try {
+      const override = $('cp-override').value.trim();
+      let series = cpSeries;
+      if (override) {
+        const tokens = override.split(/[\s,;]+/).filter((token) => token.length > 0);
+        const values = tokens.map((token) => {
+          const value = Number(token);
+          if (!Number.isFinite(value)) throw new Error('非数值: ' + token);
+          return [value];
+        });
+        if (values.length < 4) throw new Error('至少需要 4 个数值');
+        series = values;
+      }
+      cpSeries = series;
+      const data = await postJSON('/api/changepoint', {
+        series,
+        timestamps: series.map((_, index) => index),
+        params: {
+          penalty: num('cp-penalty'),
+          minSegmentLength: num('cp-minseg'),
+          costModel: $('cp-cost').value,
+          maxChangePoints: num('cp-maxcp')
+        }
+      });
+      setOut('cp-out', data);
+      if (!data.ok) {
+        cpResult = null;
+        showError('cp-err', data);
+        metrics('cp-metrics', [['状态', '失败'], ['错误码', data.code]]);
+        $('cp-table').innerHTML = '';
+        renderChangeChart();
+        return;
+      }
+      showError('cp-err', null);
+      cpResult = data.result;
+      renderChangeChart();
+    } catch (error) {
+      showError('cp-err', { ok: false, code: 'CLIENT', message: String(error), context: {}, retryable: false });
+    } finally {
+      button.disabled = false;
+      button.textContent = '运行';
+    }
+  });
+
+  // ============================================================ RPCA
+  let rpcaImage = null;
+  let rpcaResult = null;
+
+  function buildRpcaImage(kind) {
+    const width = 160;
+    const height = 120;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#3c4a5a');
+    gradient.addColorStop(1, '#8494a6');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = 'rgba(20,30,40,0.10)';
+    for (let x = 0; x < width; x += 16) ctx.fillRect(x, 0, 8, height);
+    for (let y = 0; y < height; y += 20) ctx.fillRect(0, y, width, 6);
+
+    if (kind === 'scratch') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(30, 15);
+      ctx.lineTo(44, 105);
+      ctx.stroke();
+      ctx.strokeStyle = '#0b0b0b';
+      ctx.beginPath();
+      ctx.moveTo(110, 20);
+      ctx.lineTo(120, 100);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(70, 70, 26, 5);
+    } else if (kind === 'blob') {
+      ctx.fillStyle = '#ffffff';
+      for (const [x, y, r] of [[40, 35, 6], [95, 70, 7], [125, 30, 5]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#0b0b0b';
+      ctx.beginPath();
+      ctx.arc(70, 95, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+    const gray = new Uint8Array(width * height);
+    for (let i = 0; i < gray.length; i++) {
+      const o = i * 4;
+      gray[i] = Math.round(0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2]);
+    }
+    return { width, height, format: 'GRAY8', gray, data: bytesToBase64(gray) };
+  }
+
+  function renderRpca() {
+    const canvas = canvasOf('rpca-canvas');
+    const ctx = canvas.getContext('2d');
+    if (!rpcaImage) return;
+    const width = rpcaImage.width;
+    const height = rpcaImage.height;
+    canvas.width = width;
+    canvas.height = height;
+    drawGray(ctx, rpcaImage.gray, width, height);
+
+    const tile = Math.max(2, num('rpca-tile') || 32);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    for (let x = tile; x < width; x += tile) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+    }
+    for (let y = tile; y < height; y += tile) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+
+    if (rpcaResult) {
+      if (rpcaResult.defectMask) {
+        overlayMask(ctx, decodeMask(rpcaResult.defectMask), width, height, [255, 62, 62], 0.68);
+      }
+      for (const blob of rpcaResult.blobs) {
+        strokeRect(ctx, blob.bbox, '#ffd166', 1.5);
+      }
+      metrics('rpca-metrics', [
+        ['缺陷占比', (rpcaResult.imageScore * 100).toFixed(2) + '%'],
+        ['blob', rpcaResult.blobs.length],
+        ['稀疏能量', rpcaResult.sparseEnergy.toFixed(1)],
+        ['迭代', rpcaResult.iterations],
+        ['后端', rpcaResult.backend ? rpcaResult.backend.name : 'pure-java']
+      ]);
+    } else {
+      metrics('rpca-metrics', [['图像', width + '×' + height], ['状态', '未运行']]);
+    }
+  }
+
+  $('rpca-preset').addEventListener('change', () => {
+    rpcaImage = buildRpcaImage($('rpca-preset').value);
+    rpcaResult = null;
+    showError('rpca-err', null);
+    renderRpca();
+  });
+  $('rpca-file').addEventListener('change', async (event) => {
+    try {
+      const file = event.target.files[0];
+      if (!file) return;
+      rpcaImage = await fileToGray(file, 200);
+      rpcaResult = null;
+      showError('rpca-err', null);
+      renderRpca();
+    } catch (error) {
+      showError('rpca-err', { ok: false, code: 'CLIENT', message: '图片读取失败: ' + error, context: {}, retryable: false });
+    }
+  });
+  $('rpca-run').addEventListener('click', async () => {
+    const button = $('rpca-run');
+    button.disabled = true;
+    button.textContent = '运行中…';
+    try {
+      if (!rpcaImage) throw new Error('没有输入图像');
+      const data = await postJSON('/api/rpca', {
+        image: { width: rpcaImage.width, height: rpcaImage.height, format: 'GRAY8', data: rpcaImage.data },
+        params: {
+          tileSize: num('rpca-tile'),
+          lambda: num('rpca-lambda'),
+          maxIterations: num('rpca-iters'),
+          tolerance: num('rpca-tol'),
+          threshold: num('rpca-threshold'),
+          minDefectArea: num('rpca-minarea'),
+          linearAlgebra: $('rpca-backend').value
+        }
+      });
+      setOut('rpca-out', data);
+      if (!data.ok) {
+        rpcaResult = null;
+        showError('rpca-err', data);
+        metrics('rpca-metrics', [['状态', '失败'], ['错误码', data.code]]);
+        renderRpca();
+        return;
+      }
+      showError('rpca-err', null);
+      rpcaResult = data.result;
+      renderRpca();
+    } catch (error) {
+      showError('rpca-err', { ok: false, code: 'CLIENT', message: String(error), context: {}, retryable: false });
+    } finally {
+      button.disabled = false;
+      button.textContent = '运行';
+    }
+  });
+
+  // ============================================================= init
+  async function loadHealth() {
+    try {
+      const response = await fetch('/health');
+      const data = await response.json();
+      const backends = data.backends && data.backends.length ? data.backends.join(', ') : '无（纯 Java）';
+      $('health').textContent = '服务正常 · 可选后端: ' + backends;
+    } catch (error) {
+      $('health').textContent = '服务不可用: ' + error;
+    }
+  }
+
+  motScene = buildMotScene('walk');
+  renderMot();
+
+  const initialLayout = buildLayoutPreset('article');
+  layoutInputState = initialLayout;
+  $('layout-json').value = JSON.stringify(initialLayout, null, 2);
+  renderLayout();
+
+  fgFrames = buildForegroundFrames('box');
+  renderForeground();
+
+  cpSeries = buildSeries('steps');
+  metrics('cp-metrics', [['长度', cpSeries.length], ['变化点', '—'], ['分段', '—']]);
+  renderChangeChart();
+
+  rpcaImage = buildRpcaImage('scratch');
+  renderRpca();
+
+  loadHealth();
+})();
+</script>
+</body>
+</html>

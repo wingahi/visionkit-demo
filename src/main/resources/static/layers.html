@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>visionkit 上层能力调试台</title>
+<style>
+:root{--bg:#0b0d12;--panel:#12151d;--line:#242a38;--text:#dbe3f0;--muted:#8792a8;--accent:#39d3a3;--warn:#f0b429;--err:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline}
+header h1{font-size:17px;margin:0}header a{color:var(--accent);text-decoration:none;font-size:12px}
+main{padding:20px;display:grid;grid-template-columns:390px 1fr;gap:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h2{font-size:13px;margin:0 0 10px;color:var(--accent)}
+label{display:block;color:var(--muted);font-size:11px;margin:9px 0 3px}
+input,select,textarea,button{font:inherit;color:var(--text);background:#0d1017;border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
+textarea{font-family:var(--mono);font-size:11px;min-height:56px}
+button{cursor:pointer;background:#1a1f2b;width:auto;padding:7px 14px}button.primary{background:var(--accent);color:#06121a;border-color:var(--accent);font-weight:600}
+button.danger{background:#3a1618;border-color:#6b2a2e;color:#ffb4b4}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.status{font-size:12px;color:var(--muted);min-height:18px}.status.err{color:var(--err)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.metric{background:#0d1017;border:1px solid var(--line);border-radius:8px;padding:8px}.metric b{display:block;font-size:15px}.metric span{color:var(--muted);font-size:10px}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+tr.click{cursor:pointer}tr.click:hover{background:#1a1f2b}
+pre{background:#0d1017;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:240px;overflow:auto;font:11px/1.45 var(--mono);white-space:pre-wrap}
+canvas{width:100%;background:#05070a;border:1px solid var(--line);border-radius:8px;display:block}
+.badge{display:inline-block;padding:1px 6px;border-radius:99px;font-size:10px;background:#1a1f2b;color:var(--muted);margin-right:4px}
+.badge.high{background:#3a1618;color:#ffb4b4}.badge.medium{background:#3a2c10;color:#f0d38a}.badge.info{background:#10251d;color:#8fe3c2}
+.warn{color:var(--warn);font-size:11px}.limit{color:var(--muted);font-size:11px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>visionkit 上层能力调试台</h1>
+  <a href="/">← 返回五项核心能力</a>
+  <span id="health" class="badge">检查服务…</span>
+</header>
+<main>
+<section class="panel">
+  <h2>输入</h2>
+  <label>能力层 / 类型</label>
+  <select id="kind">
+    <option value="video">任务级 analyzeVideo</option>
+    <option value="image">任务级 analyzeImage（图片/PDF）</option>
+    <option value="text">任务级 analyzeText</option>
+    <option value="events">事件层</option>
+    <option value="reid">同源物体候选分组</option>
+    <option value="compare">两份输入比较（外观）</option>
+    <option value="aligned">两份视频时序对齐比较</option>
+    <option value="scene">场景方法</option>
+    <option value="probe">媒体探测（容器/编码）</option>
+  </select>
+  <label id="sceneLabel" class="hidden">场景</label>
+  <select id="scene" class="hidden">
+    <option value="fixedCameraMonitoring">fixedCameraMonitoring 固定机位综合</option>
+    <option value="zoneSafety">zoneSafety 区域安全</option>
+    <option value="footfallAndOccupancy">footfallAndOccupancy 客流/占用</option>
+    <option value="cameraHealth">cameraHealth 镜头健康</option>
+    <option value="inspectSurface">inspectSurface 表面缺陷</option>
+    <option value="structureDocument">structureDocument 版面结构化</option>
+    <option value="structureText">structureText 文本结构化</option>
+    <option value="groupSimilarObjects">groupSimilarObjects 候选分组</option>
+    <option value="compareInputs">compareInputs 两份输入比较</option>
+  </select>
+  <label>文件 A（视频/图片/PDF/文本）</label>
+  <input id="fileA" type="file">
+  <label id="fileBLabel" class="hidden">文件 B</label>
+  <input id="fileB" type="file" class="hidden">
+  <label>文本（analyzeText / structureText 可替代文件）</label>
+  <textarea id="text" placeholder="长文本按段落切分；也可以上传 .txt/.pdf"></textarea>
+  <label>选项 JSON（maxFrames / sampleRate / zones / lines）</label>
+  <textarea id="options">{"analysis":{"maxFrames":120,"sampleRate":1},"zones":[],"lines":[]}</textarea>
+  <div class="row">
+    <button id="run" class="primary">运行</button>
+    <button id="cancel" class="danger">取消</button>
+  </div>
+  <div id="status" class="status"></div>
+  <div id="job" class="status"></div>
+</section>
+
+<section class="panel">
+  <h2>运行结果</h2>
+  <div id="metrics" class="metrics"></div>
+  <div id="warnings"></div>
+  <div id="limits"></div>
+  <div class="grid2">
+    <div><h2>中间结果 / 证据帧</h2><canvas id="canvas" width="640" height="360"></canvas>
+      <div id="canvasHint" class="limit"></div></div>
+    <div><h2>事件时间线</h2><canvas id="timeline" width="640" height="160"></canvas>
+      <div id="timelineHint" class="limit"></div></div>
+  </div>
+  <h2 style="margin-top:16px">事件</h2>
+  <div id="events"></div>
+  <h2 style="margin-top:16px">结构化结论</h2>
+  <pre id="conclusions">{}</pre>
+  <h2 style="margin-top:16px">paramsUsed</h2>
+  <pre id="params">{}</pre>
+  <h2 style="margin-top:16px">诊断</h2>
+  <pre id="diagnostics">{}</pre>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let currentJob = null;
+let lastResult = null;
+let lastFrame = null;
+
+fetch('/api/health').then(r=>r.json()).then(j=>{ $('health').textContent = '服务正常 · ' + (j.backends||[]).join(', '); })
+  .catch(()=>{ $('health').textContent = '服务不可用'; });
+
+function kindChanged(){
+  const k=$('kind').value;
+  const scene = k==='scene';
+  $('scene').classList.toggle('hidden', !scene);
+  $('sceneLabel').classList.toggle('hidden', !scene);
+  const two = k==='compare'||k==='aligned'||(scene && $('scene').value==='compareInputs');
+  $('fileB').classList.toggle('hidden', !two);
+  $('fileBLabel').classList.toggle('hidden', !two);
+}
+$('kind').onchange=kindChanged; $('scene').onchange=kindChanged;
+
+async function run(){
+  const kind=$('kind').value;
+  const fd=new FormData();
+  fd.append('kind', kind);
+  if(kind==='scene') fd.append('scene', $('scene').value);
+  if($('fileA').files[0]) fd.append('file', $('fileA').files[0]);
+  if($('fileB').files[0]) fd.append('fileB', $('fileB').files[0]);
+  if($('text').value.trim()) fd.append('text', $('text').value);
+  try{ JSON.parse($('options').value||'{}'); }catch(e){ setStatus('选项 JSON 无效: '+e.message, true); return; }
+  fd.append('options', $('options').value||'{}');
+  currentJob = (crypto.randomUUID?crypto.randomUUID():String(Date.now()));
+  setStatus('运行中…（大文件可点取消）', false);
+  $('job').textContent = 'job: '+currentJob;
+  const t0=performance.now();
+  try{
+    const res=await fetch('/api/layers/run',{method:'POST',body:fd,headers:{'X-Job-Id':currentJob}});
+    const body=await res.json();
+    if(!res.ok){ const e=body.error||body; setStatus((e.code||'ERROR')+': '+(e.message||''), true); $('diagnostics').textContent=JSON.stringify(e,null,2); return; }
+    lastResult=body.result; lastFrame=null;
+    setStatus('完成，用时 '+Math.round(performance.now()-t0)+' ms', false);
+    render(body.result);
+  }catch(e){ setStatus('请求失败: '+e.message, true); }
+}
+$('run').onclick=run;
+$('cancel').onclick=async()=>{
+  if(!currentJob) return;
+  await fetch('/api/layers/cancel?job='+encodeURIComponent(currentJob),{method:'POST'});
+  setStatus('已发送取消（解码在帧边界停止）', false);
+};
+
+function setStatus(text, err){ const el=$('status'); el.textContent=text; el.classList.toggle('err',!!err); }
+function esc(v){ return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function render(r){
+  const d=r.diagnostics||{};
+  $('metrics').innerHTML = [
+    ['耗时', (d.elapsedMillis??0)+' ms'], ['解码帧', d.framesDecoded??'-'],
+    ['处理帧', d.framesProcessed??'-'], ['堆增量', d.peakHeapDeltaBytes?((d.peakHeapDeltaBytes/1048576).toFixed(1)+' MB'):'-'],
+    ['后端', d.backend??'-'], ['取消', d.cancelled?'是':'否'],
+    ['事件', (r.events||[]).length], ['状态', r.status||r.mode||r.layer||'-']
+  ].map(([k,v])=>`<div class="metric"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  $('warnings').innerHTML = (r.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w.code)}: ${esc(w.message)}</div>`).join('');
+  const limits = r.limitations||[];
+  $('limits').innerHTML = limits.map(l=>`<div class="limit">• ${esc(l)}</div>`).join('');
+  $('conclusions').textContent = JSON.stringify(r.conclusions??{events:(r.events||[]).length,groups:r.groups,changes:r.changes,pairs:r.pairs,mode:r.mode}, null, 2);
+  $('params').textContent = JSON.stringify(r.paramsUsed??{}, null, 2);
+  $('diagnostics').textContent = JSON.stringify(d, null, 2);
+  renderEvents(r.events||[]);
+  renderTimeline(r);
+  renderArtifacts(r);
+}
+
+function renderEvents(events){
+  if(!events.length){ $('events').innerHTML='<div class="limit">没有事件</div>'; return; }
+  const rows=events.map((e,i)=>{
+    const sev=(e.severity||'INFO').toLowerCase();
+    return `<tr class="click" data-i="${i}"><td>${esc(e.type)}</td><td>${e.startFrame}–${e.endFrame}</td>
+      <td><span class="badge ${sev}">${esc(e.severity)}</span></td><td>${(e.confidence??0).toFixed(2)}</td>
+      <td>${esc((e.ruleIds||[]).join(', '))}</td><td>${esc(JSON.stringify(e.notes||{}))}</td></tr>`;
+  }).join('');
+  $('events').innerHTML=`<table><thead><tr><th>类型</th><th>起止帧</th><th>严重度</th><th>置信</th><th>规则</th><th>notes</th></tr></thead><tbody>${rows}</tbody></table>`;
+  [...$('events').querySelectorAll('tr.click')].forEach(tr=>tr.onclick=()=>{
+    const e=events[+tr.dataset.i]; loadFrame(e.startFrame, e.evidence&&e.evidence.region, e);
+  });
+}
+
+function renderTimeline(r){
+  const c=$('timeline'), ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+  const events=r.events||[]; const changes=r.changes||[];
+  const maxFrame=Math.max(1,...events.map(e=>e.endFrame),...changes.map(c=>c.endTick),r.ticks||0);
+  ctx.fillStyle='#0d1017'; ctx.fillRect(0,0,c.width,c.height);
+  ctx.font='11px monospace'; ctx.fillStyle='#8792a8';
+  for(let i=0;i<=4;i++){ const x=40+(c.width-60)*i/4; ctx.fillText(String(Math.round(maxFrame*i/4)),x-8,12); ctx.strokeStyle='#1c2230'; ctx.beginPath();ctx.moveTo(x,18);ctx.lineTo(x,c.height-8);ctx.stroke(); }
+  const rows=Math.max(events.length,changes.length,1); const rowH=Math.min(22,(c.height-30)/rows);
+  const draw=(start,end,row,color,label)=>{
+    const x=40+(c.width-60)*start/maxFrame, w=Math.max(3,(c.width-60)*(end-start+1)/maxFrame), y=22+row*rowH;
+    ctx.fillStyle=color; ctx.fillRect(x,y,w,Math.max(6,rowH-5));
+    ctx.fillStyle='#dbe3f0'; if(w>90) ctx.fillText(label,x+3,y+Math.max(6,rowH-5)-2);
+  };
+  events.forEach((e,i)=>draw(e.startFrame,e.endFrame,i,e.severity==='HIGH'?'#c0392b':'#2f7d63',e.type));
+  changes.forEach((ch,i)=>draw(ch.startTick,ch.endTick,events.length+i,ch.kind==='ADDED'?'#2f6f9d':'#8a5a1c',ch.kind+' cell '+ch.cellX+','+ch.cellY));
+  $('timelineHint').textContent = events.length||changes.length ? '点击事件表行可跳转证据帧；蓝=ADDED，橙=REMOVED' : '本次结果没有时间事件';
+}
+
+function renderArtifacts(r){
+  const art=r.artifacts||{}; const maskEntry = art.rpca?.mask || art.segmentation?.mask;
+  if(maskEntry && !maskEntry.skipped){ drawMask(maskEntry, r); return; }
+  if(r.layer==='task-compare' || r.layer==='task-reid' || art.layout){
+    drawBoxes(r);
+  } else if((r.events||[]).length){ drawBoxes(r); }
+  else { const c=$('canvas'),ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); $('canvasHint').textContent='没有可绘制的中间结果'; }
+}
+
+function drawMask(m, r){
+  const c=$('canvas'),ctx=c.getContext('2d');
+  const img=new ImageData(m.width,m.height);
+  const bytes=Uint8Array.from(atob(m.data),ch=>ch.charCodeAt(0));
+  for(let i=0;i<bytes.length;i++){ if(bytes[i]){ img.data[i*4]=255;img.data[i*4+1]=80;img.data[i*4+2]=80;img.data[i*4+3]=170; } }
+  const off=document.createElement('canvas'); off.width=m.width; off.height=m.height; off.getContext('2d').putImageData(img,0,0);
+  c.width=Math.max(320,m.width); c.height=Math.max(200,m.height);
+  ctx.fillStyle='#05070a'; ctx.fillRect(0,0,c.width,c.height);
+  ctx.drawImage(off,0,0,c.width,c.height);
+  $('canvasHint').textContent='红色=RPCA/前景掩码 ('+m.width+'×'+m.height+')';
+}
+
+function drawBoxes(r){
+  const c=$('canvas'),ctx=c.getContext('2d'); c.width=640;c.height=360;ctx.clearRect(0,0,c.width,c.height);
+  const boxes=[];
+  (r.events||[]).forEach(e=>{ if(e.evidence&&e.evidence.region) boxes.push([e.evidence.region,'#ff6b6b',e.type]); });
+  (r.artifacts?.layout?.pages||[]).forEach(p=>(p.regions||[]).forEach(g=>boxes.push([g.rect,'#39d3a3',g.type])));
+  (r.artifacts?.rpca?.blobs||[]).forEach(b=>boxes.push([b.rect,'#f0b429','defect']));
+  (r.artifacts?.segmentation?.blobs||[]).forEach(b=>boxes.push([b.rect,'#ff6b6b','blob']));
+  (r.pairs||[]).forEach(p=>{boxes.push([p.rectA,'#39d3a3','A']);boxes.push([p.rectB,'#6aa9ff','B']);});
+  (r.changes||[]).forEach(ch=>boxes.push([ch.region,'#6aa9ff',ch.kind]));
+  if(!boxes.length) return;
+  let maxX=1,maxY=1; boxes.forEach(([b])=>{maxX=Math.max(maxX,b.x2);maxY=Math.max(maxY,b.y2);});
+  const sx=(c.width-20)/maxX, sy=(c.height-20)/maxY, s=Math.min(sx,sy);
+  ctx.font='11px monospace';
+  boxes.forEach(([b,color,label])=>{ ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(10+b.x1*s,10+b.y1*s,(b.x2-b.x1)*s,(b.y2-b.y1)*s);ctx.fillStyle=color;ctx.fillText(label,10+b.x1*s+2,10+b.y1*s+11); });
+  $('canvasHint').textContent='几何中间结果：'+boxes.length+' 个框（事件/版面/缺陷/配对/时序区域）';
+}
+
+async function loadFrame(frame, region, event){
+  if(!currentJob) return;
+  try{
+    const res=await fetch('/api/layers/frame?job='+encodeURIComponent(currentJob)+'&frame='+frame+'&stream=a');
+    const body=await res.json();
+    if(!res.ok){ $('canvasHint').textContent='证据帧不可用: '+(body.error?.message||''); return; }
+    const img=new Image();
+    img.onload=()=>{
+      const c=$('canvas'),ctx=c.getContext('2d'); c.width=img.width;c.height=img.height;ctx.drawImage(img,0,0);
+      if(region){ ctx.strokeStyle='#ff6b6b';ctx.lineWidth=3;ctx.strokeRect(region.x1,region.y1,region.x2-region.x1,region.y2-region.y1); }
+      if(event&&event.evidence&&event.evidence.region){ const b=event.evidence.region; ctx.strokeStyle='#f0b429';ctx.lineWidth=1;ctx.strokeRect(b.x1,b.y1,b.x2-b.x1,b.y2-b.y1); }
+      $('canvasHint').textContent='证据帧 '+frame+(event?(' · '+event.type):'')+'（黄色为事件区域）';
+    };
+    img.src=body.result.image;
+  }catch(e){ $('canvasHint').textContent='证据帧请求失败: '+e.message; }
+}
+kindChanged();
+</script>
+</body>
+</html>
